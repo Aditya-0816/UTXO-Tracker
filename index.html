@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UTXO Tracker — Blockchain Explorer</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Space+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+<style>
+  :root {
+    --bg: #050a08;
+    --bg-elevated: #0a1310;
+    --bg-card: #0d1814;
+    --bg-card-hover: #11221b;
+    --fg: #e4f0ea;
+    --fg-muted: #5e8a74;
+    --fg-dim: #335a48;
+    --accent: #00ff88;
+    --accent-dim: rgba(0,255,136,0.12);
+    --accent-mid: rgba(0,255,136,0.3);
+    --secondary: #ffb800;
+    --secondary-dim: rgba(255,184,0,0.12);
+    --danger: #ff4060;
+    --danger-dim: rgba(255,64,96,0.12);
+    --border: #163026;
+    --border-light: #1f4234;
+    --radius: 10px;
+    --radius-sm: 6px;
+    --font-mono: 'JetBrains Mono', monospace;
+    --font-ui: 'Space Grotesk', sans-serif;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html{scroll-behavior:smooth}
+  body{font-family:var(--font-ui);background:var(--bg);color:var(--fg);min-height:100vh;overflow-x:hidden}
+
+  body::before{content:'';position:fixed;inset:0;background:linear-gradient(rgba(0,255,136,0.025) 1px,transparent 1px),linear-gradient(90deg,rgba(0,255,136,0.025) 1px,transparent 1px);background-size:56px 56px;pointer-events:none;z-index:0}
+  body::after{content:'';position:fixed;top:-50%;left:-30%;width:100%;height:100%;background:radial-gradient(ellipse,rgba(0,255,136,0.05) 0%,transparent 60%);pointer-events:none;z-index:0;animation:glowDrift 25s ease-in-out infinite alternate}
+  @keyframes glowDrift{0%{transform:translate(0,0) scale(1)}100%{transform:translate(40%,30%) scale(1.2)}}
+
+  canvas#particles{position:fixed;inset:0;z-index:0;pointer-events:none}
+
+  .app{display:flex;min-height:100vh;position:relative;z-index:1}
+
+  /* ── Sidebar ── */
+  .sidebar{width:250px;background:var(--bg-elevated);border-right:1px solid var(--border);display:flex;flex-direction:column;position:fixed;top:0;left:0;height:100vh;z-index:100;transition:transform .3s cubic-bezier(.4,0,.2,1)}
+  .sidebar-brand{padding:22px 18px;border-bottom:1px solid var(--border)}
+  .sidebar-brand h1{font-family:var(--font-mono);font-size:16px;font-weight:700;color:var(--accent);display:flex;align-items:center;gap:8px}
+  .sidebar-brand h1 i{font-size:14px;animation:spin 8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .sidebar-brand p{font-size:10px;color:var(--fg-dim);margin-top:3px;font-family:var(--font-mono);letter-spacing:.5px}
+
+  .sidebar-nav{flex:1;padding:14px 10px;display:flex;flex-direction:column;gap:2px}
+  .nav-label{font-size:9px;text-transform:uppercase;letter-spacing:2px;color:var(--fg-dim);padding:14px 12px 6px;font-family:var(--font-mono)}
+  .nav-item{display:flex;align-items:center;gap:11px;padding:9px 13px;border-radius:var(--radius-sm);cursor:pointer;transition:all .2s;font-size:13.5px;color:var(--fg-muted);border:1px solid transparent;position:relative;overflow:hidden;user-select:none}
+  .nav-item::before{content:'';position:absolute;left:0;top:50%;transform:translateY(-50%) scaleY(0);width:3px;height:18px;background:var(--accent);border-radius:0 2px 2px 0;transition:transform .25s cubic-bezier(.4,0,.2,1)}
+  .nav-item:hover{background:var(--accent-dim);color:var(--fg)}
+  .nav-item.active{background:var(--accent-dim);color:var(--accent);border-color:rgba(0,255,136,.08)}
+  .nav-item.active::before{transform:translateY(-50%) scaleY(1)}
+  .nav-item i{width:16px;text-align:center;font-size:12px;transition:transform .2s}
+  .nav-item:hover i{transform:scale(1.15)}
+
+  .sidebar-footer{padding:14px 18px;border-top:1px solid var(--border)}
+  .net-badge{display:flex;align-items:center;gap:7px;font-size:11px;font-family:var(--font-mono);color:var(--fg-muted)}
+  .net-dot{width:7px;height:7px;border-radius:50%;background:var(--accent);position:relative}
+  .net-dot::after{content:'';position:absolute;inset:-4px;border-radius:50%;border:1px solid var(--accent);animation:netPulse 2s ease-out infinite}
+  @keyframes netPulse{0%{opacity:.6;transform:scale(.8)}100%{opacity:0;transform:scale(2)}}
+
+  .mob-toggle{display:none;position:fixed;top:14px;left:14px;z-index:200;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-sm);padding:9px 11px;color:var(--fg);cursor:pointer;font-size:15px}
+
+  /* ── Main ── */
+  .main{margin-left:250px;flex:1;padding:28px 32px;min-height:100vh}
+  .page{display:none}
+  .page.active{display:block;animation:pageIn .35s cubic-bezier(.4,0,.2,1)}
+  @keyframes pageIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+
+  .page-hdr{margin-bottom:28px}
+  .page-hdr h2{font-size:26px;font-weight:700;letter-spacing:-.5px}
+  .page-hdr p{color:var(--fg-muted);font-size:13px;margin-top:3px}
+
+  /* ── Ripple ── */
+  .ripple{position:relative;overflow:hidden}
+  .ripple-wave{position:absolute;border-radius:50%;background:rgba(0,255,136,.25);transform:scale(0);animation:rippleAnim .6s ease-out forwards;pointer-events:none}
+  @keyframes rippleAnim{to{transform:scale(4);opacity:0}}
+
+  /* ── Stats ── */
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:28px}
+  .stat{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:18px;position:relative;overflow:hidden;transition:all .25s;cursor:default}
+  .stat:hover{border-color:var(--border-light);transform:translateY(-3px);box-shadow:0 8px 30px rgba(0,0,0,.3)}
+  .stat::after{content:'';position:absolute;top:0;right:0;width:60px;height:60px;background:radial-gradient(circle at top right,var(--accent-dim),transparent 70%);pointer-events:none}
+  .stat-ico{width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:13px;margin-bottom:12px}
+  .stat-ico.g{background:var(--accent-dim);color:var(--accent)}
+  .stat-ico.a{background:var(--secondary-dim);color:var(--secondary)}
+  .stat-ico.r{background:var(--danger-dim);color:var(--danger)}
+  .stat-val{font-size:24px;font-weight:700;font-family:var(--font-mono);letter-spacing:-1px}
+  .stat-lbl{font-size:11px;color:var(--fg-muted);text-transform:uppercase;letter-spacing:.5px;margin-top:2px}
+  .stat-chg{position:absolute;top:18px;right:18px;font-size:10px;font-family:var(--font-mono);padding:2px 7px;border-radius:20px}
+  .stat-chg.up{background:var(--accent-dim);color:var(--accent)}
+  .stat-chg.dn{background:var(--danger-dim);color:var(--danger)}
+
+  /* ── Card ── */
+  .card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin-bottom:22px;transition:border-color .2s}
+  .card:hover{border-color:var(--border-light)}
+  .card-hdr{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--border)}
+  .card-hdr h3{font-size:14px;font-weight:600;display:flex;align-items:center;gap:7px}
+  .card-hdr h3 i{font-size:12px;color:var(--accent)}
+  .card-body{padding:18px}
+
+  /* ── Table ── */
+  .dtable{width:100%;border-collapse:collapse}
+  .dtable th{font-size:10px;text-transform:uppercase;letter-spacing:1.2px;color:var(--fg-dim);font-family:var(--font-mono);text-align:left;padding:10px 14px;border-bottom:1px solid var(--border);font-weight:500}
+  .dtable td{padding:11px 14px;border-bottom:1px solid var(--border);font-size:12.5px;vertical-align:middle}
+  .dtable tbody tr{transition:all .15s;cursor:pointer;opacity:0;animation:rowIn .3s ease forwards}
+  .dtable tbody tr:hover{background:var(--accent-dim)}
+  .dtable tbody tr:last-child td{border-bottom:none}
+  @keyframes rowIn{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:translateX(0)}}
+
+  .tx-hash{font-family:var(--font-mono);font-size:11.5px;color:var(--accent);cursor:pointer;transition:text-shadow .2s}
+  .tx-hash:hover{text-shadow:0 0 8px rgba(0,255,136,.4);text-decoration:underline}
+  .addr-tag{font-family:var(--font-mono);font-size:11px;color:var(--fg-muted);background:var(--bg-elevated);padding:3px 7px;border-radius:4px;display:inline-block;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:all .2s;cursor:pointer;border:1px solid transparent}
+  .addr-tag:hover{border-color:var(--accent);color:var(--accent);max-width:300px}
+  .amt{font-family:var(--font-mono);font-weight:600;font-size:12.5px}
+  .amt.g{color:var(--accent)}.amt.a{color:var(--secondary)}.amt.r{color:var(--danger)}
+  .badge{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-family:var(--font-mono);padding:3px 9px;border-radius:20px;font-weight:500}
+  .badge.u{background:var(--accent-dim);color:var(--accent)}
+  .badge.s{background:var(--danger-dim);color:var(--danger)}
+  .badge.c{background:var(--accent-dim);color:var(--accent)}
+  .badge.p{background:var(--secondary-dim);color:var(--secondary)}
+  .badge::before{content:'';width:5px;height:5px;border-radius:50%;background:currentColor}
+
+  /* ── Filter bar ── */
+  .fbar{display:flex;gap:10px;margin-bottom:18px;flex-wrap:wrap}
+  .swrap{position:relative;flex:1;min-width:200px}
+  .swrap i{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--fg-dim);font-size:12px;transition:color .2s}
+  .swrap:focus-within i{color:var(--accent)}
+  .sinp{width:100%;background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius-sm);padding:9px 14px 9px 36px;color:var(--fg);font-family:var(--font-mono);font-size:12px;outline:none;transition:all .2s}
+  .sinp:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-dim)}
+  .sinp::placeholder{color:var(--fg-dim)}
+  .fbtn{background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius-sm);padding:9px 14px;color:var(--fg-muted);font-size:12px;cursor:pointer;transition:all .2s;font-family:var(--font-ui);user-select:none}
+  .fbtn:hover,.fbtn.on{border-color:var(--accent);color:var(--accent);background:var(--accent-dim)}
+
+  /* ── Buttons ── */
+  .btn{display:inline-flex;align-items:center;gap:7px;padding:9px 18px;border-radius:var(--radius-sm);font-family:var(--font-ui);font-size:12.5px;font-weight:600;cursor:pointer;border:1px solid transparent;transition:all .2s;user-select:none;position:relative;overflow:hidden}
+  .btn-p{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+  .btn-p:hover{background:#00e07a;transform:translateY(-1px);box-shadow:0 4px 20px rgba(0,255,136,.35)}
+  .btn-p:active{transform:translateY(0) scale(.97)}
+  .btn-s{background:transparent;color:var(--fg-muted);border-color:var(--border)}
+  .btn-s:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-dim)}
+  .btn-sm{padding:6px 11px;font-size:11px}
+  .btn-d{background:transparent;color:var(--danger);border-color:rgba(255,64,96,.3)}
+  .btn-d:hover{background:var(--danger-dim);border-color:var(--danger)}
+
+  /* ── TX Viz ── */
+  .txviz{display:flex;align-items:stretch;gap:0;padding:20px;overflow-x:auto;position:relative}
+  .txviz-side{flex:1;min-width:180px}
+  .txviz-side h4{font-size:10px;text-transform:uppercase;letter-spacing:1.5px;color:var(--fg-dim);margin-bottom:12px;font-family:var(--font-mono)}
+  .txviz-item{background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius-sm);padding:11px 13px;margin-bottom:7px;transition:all .25s;cursor:pointer;position:relative;overflow:hidden}
+  .txviz-item::before{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(0,255,136,.05));opacity:0;transition:opacity .3s}
+  .txviz-item:hover{border-color:var(--border-light);transform:translateX(5px)}
+  .txviz-item:hover::before{opacity:1}
+  .txviz-item.out:hover{transform:translateX(-5px)}
+  .txviz-item .vaddr{font-family:var(--font-mono);font-size:10.5px;color:var(--fg-muted);margin-bottom:5px;word-break:break-all}
+  .txviz-item .vamt{font-family:var(--font-mono);font-weight:700;font-size:14px}
+  .txviz-item .vlbl{font-size:9px;color:var(--fg-dim);margin-top:3px;font-family:var(--font-mono)}
+  .txviz-mid{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 18px;min-width:90px}
+  .txviz-mid .tx-ico{width:46px;height:46px;border-radius:50%;background:var(--accent-dim);border:2px solid var(--accent);display:flex;align-items:center;justify-content:center;color:var(--accent);font-size:15px;margin:8px 0;position:relative}
+  .txviz-mid .tx-ico::after{content:'';position:absolute;inset:-8px;border-radius:50%;border:1px solid rgba(0,255,136,.15);animation:icoPulse 2.5s ease-in-out infinite}
+  @keyframes icoPulse{0%,100%{transform:scale(1);opacity:.5}50%{transform:scale(1.15);opacity:0}}
+  .fee-lbl{font-family:var(--font-mono);font-size:9px;color:var(--secondary);background:var(--secondary-dim);padding:2px 9px;border-radius:20px}
+  .arr{width:36px;height:2px;background:linear-gradient(90deg,var(--accent),transparent);position:relative}
+  .arr.r{background:linear-gradient(90deg,transparent,var(--accent))}
+  .arr::after{content:'';position:absolute;right:-4px;top:-3px;border-left:5px solid var(--accent);border-top:3.5px solid transparent;border-bottom:3.5px solid transparent}
+  .arr.r::after{right:auto;left:-4px;border-left:none;border-right:5px solid var(--accent)}
+
+  /* Coin flow animation */
+  .coin-flow{position:absolute;top:50%;left:0;right:0;height:2px;pointer-events:none;overflow:hidden}
+  .coin-particle{position:absolute;width:4px;height:4px;border-radius:50%;background:var(--accent);box-shadow:0 0 6px var(--accent);animation:coinMove 1.5s linear infinite}
+  @keyframes coinMove{0%{left:0;opacity:0}10%{opacity:1}90%{opacity:1}100%{left:100%;opacity:0}}
+
+  /* ── Blocks ── */
+  .blockchain{display:flex;gap:0;padding:18px;overflow-x:auto;align-items:center}
+  .blk{min-width:130px;background:var(--bg-elevated);border:2px solid var(--border);border-radius:var(--radius);padding:13px;text-align:center;cursor:pointer;transition:all .25s;flex-shrink:0;position:relative;overflow:hidden}
+  .blk::before{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,255,136,.04),transparent);opacity:0;transition:opacity .3s}
+  .blk:hover,.blk.on{border-color:var(--accent);transform:translateY(-4px);box-shadow:0 8px 24px rgba(0,255,136,.12)}
+  .blk:hover::before,.blk.on::before{opacity:1}
+  .blk.mining{animation:minePulse 1s ease-in-out infinite}
+  @keyframes minePulse{0%,100%{box-shadow:0 0 0 0 rgba(0,255,136,.3)}50%{box-shadow:0 0 0 12px rgba(0,255,136,0)}}
+  .blk .bnum{font-family:var(--font-mono);font-weight:700;font-size:15px;color:var(--accent);margin-bottom:3px}
+  .blk .btxs{font-size:10px;color:var(--fg-muted);font-family:var(--font-mono)}
+  .blk .btime{font-size:9px;color:var(--fg-dim);margin-top:3px;font-family:var(--font-mono)}
+  .blk.new-block{animation:blockAppear .6s cubic-bezier(.4,0,.2,1)}
+  @keyframes blockAppear{from{opacity:0;transform:scale(.7) translateY(20px)}to{opacity:1;transform:scale(1) translateY(0)}}
+  .blk-conn{width:28px;height:2px;background:var(--border-light);flex-shrink:0;position:relative}
+  .blk-conn::after{content:'';position:absolute;right:-3px;top:-3px;border-left:5px solid var(--border-light);border-top:3.5px solid transparent;border-bottom:3.5px solid transparent}
+
+  /* ── Builder ── */
+  .bld-layout{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:18px}
+  .bld-panel h4{font-size:10px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:7px;color:var(--fg-dim);text-transform:uppercase;letter-spacing:1px;font-family:var(--font-mono)}
+  .bld-inp{width:100%;background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius-sm);padding:9px 13px;color:var(--fg);font-family:var(--font-mono);font-size:11.5px;outline:none;transition:all .2s;margin-bottom:9px}
+  .bld-inp:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-dim)}
+  .bld-inp::placeholder{color:var(--fg-dim)}
+  .utxo-sel{display:flex;flex-direction:column;gap:5px;margin-bottom:12px;max-height:280px;overflow-y:auto}
+  .utxo-si{display:flex;align-items:center;justify-content:space-between;padding:10px 11px;background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius-sm);cursor:pointer;transition:all .25s;user-select:none}
+  .utxo-si:hover{border-color:var(--border-light);background:var(--bg-card-hover)}
+  .utxo-si.picked{border-color:var(--accent);background:var(--accent-dim);animation:pickPop .3s cubic-bezier(.4,0,.2,1)}
+  @keyframes pickPop{0%{transform:scale(.97)}50%{transform:scale(1.02)}100%{transform:scale(1)}}
+  .utxo-si .si-left{display:flex;align-items:center;gap:9px}
+  .utxo-si .si-chk{width:18px;height:18px;border:2px solid var(--border-light);border-radius:4px;display:flex;align-items:center;justify-content:center;transition:all .2s;flex-shrink:0}
+  .utxo-si.picked .si-chk{background:var(--accent);border-color:var(--accent);color:var(--bg);font-size:9px}
+  .utxo-si .si-addr{font-family:var(--font-mono);font-size:10.5px;color:var(--fg-muted)}
+  .utxo-si .si-amt{font-family:var(--font-mono);font-weight:700;color:var(--accent);font-size:12.5px;transition:all .2s}
+  .utxo-si.picked .si-amt{text-shadow:0 0 8px rgba(0,255,136,.4)}
+  .out-entry{background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius-sm);padding:11px;margin-bottom:7px;position:relative;animation:rowIn .3s ease forwards}
+  .out-entry .rm-out{position:absolute;top:7px;right:7px;background:none;border:none;color:var(--fg-dim);cursor:pointer;font-size:11px;transition:all .2s;padding:4px}
+  .out-entry .rm-out:hover{color:var(--danger);transform:scale(1.2)}
+  .sbox{background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius-sm);padding:14px;margin-top:12px}
+  .srow{display:flex;justify-content:space-between;align-items:center;padding:5px 0;font-size:12.5px}
+  .srow .sl{color:var(--fg-muted)}.srow .sv{font-family:var(--font-mono);font-weight:600;transition:all .3s}
+  .srow.tot{border-top:1px solid var(--border);margin-top:6px;padding-top:10px;font-size:14px}
+  .srow.tot .sv{color:var(--accent);font-size:16px}
+
+  /* ── Lifecycle ── */
+  .lc-steps{display:flex;gap:0;padding:18px;overflow-x:auto}
+  .lc-step{flex:1;min-width:160px;text-align:center;position:relative;padding:0 14px}
+  .lc-step .sn{width:38px;height:38px;border-radius:50%;background:var(--accent-dim);border:2px solid var(--accent);display:flex;align-items:center;justify-content:center;font-family:var(--font-mono);font-weight:700;color:var(--accent);margin:0 auto 12px;font-size:14px;transition:all .3s;cursor:pointer}
+  .lc-step .sn:hover{background:var(--accent);color:var(--bg);transform:scale(1.1);box-shadow:0 0 20px rgba(0,255,136,.3)}
+  .lc-step h4{font-size:13px;font-weight:600;margin-bottom:5px}
+  .lc-step p{font-size:11.5px;color:var(--fg-muted);line-height:1.6}
+  .lc-step:not(:last-child)::after{content:'';position:absolute;top:19px;right:-2px;width:calc(100% - 66px);height:2px;background:linear-gradient(90deg,var(--accent),var(--border-light));z-index:0}
+  .lc-step:not(:last-child) .sn{position:relative;z-index:1}
+
+  /* ── Concept ── */
+  .cgrid{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:18px}
+  .ccard{background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius);padding:22px;transition:all .25s}
+  .ccard:hover{border-color:var(--border-light);transform:translateY(-2px)}
+  .ccard h4{font-size:15px;font-weight:600;margin-bottom:8px;display:flex;align-items:center;gap:9px}
+  .ccard h4 i{color:var(--accent)}
+  .ccard p{font-size:12.5px;color:var(--fg-muted);line-height:1.7}
+  .code{background:var(--bg);border:1px solid var(--border);border-radius:var(--radius-sm);padding:12px;margin-top:10px;font-family:var(--font-mono);font-size:10.5px;color:var(--fg-muted);line-height:1.8;overflow-x:auto}
+  .code .k{color:var(--accent)}.code .v{color:var(--secondary)}.code .cm{color:var(--fg-dim)}
+
+  /* ── Toast ── */
+  .toast-c{position:fixed;top:18px;right:18px;z-index:9999;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+  .toast{pointer-events:auto;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-sm);padding:11px 18px;display:flex;align-items:center;gap:9px;font-size:12.5px;box-shadow:0 8px 30px rgba(0,0,0,.5);animation:toastIn .35s cubic-bezier(.4,0,.2,1),toastOut .35s ease 3.2s forwards;backdrop-filter:blur(10px)}
+  .toast.ok{border-left:3px solid var(--accent)}.toast.err{border-left:3px solid var(--danger)}.toast.inf{border-left:3px solid var(--secondary)}
+  @keyframes toastIn{from{opacity:0;transform:translateX(50px) scale(.95)}to{opacity:1;transform:translateX(0) scale(1)}}
+  @keyframes toastOut{to{opacity:0;transform:translateX(50px) scale(.95)}}
+
+  /* ── Modal ── */
+  .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.75);backdrop-filter:blur(8px);z-index:500;display:none;align-items:center;justify-content:center;padding:20px}
+  .modal-bg.open{display:flex;animation:fadeIn .2s ease}
+  @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+  .modal{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);max-width:660px;width:100%;max-height:80vh;overflow-y:auto;box-shadow:0 24px 70px rgba(0,0,0,.6);animation:modalIn .3s cubic-bezier(.4,0,.2,1)}
+  @keyframes modalIn{from{opacity:0;transform:scale(.92) translateY(20px)}to{opacity:1;transform:scale(1) translateY(0)}}
+  .modal-hdr{display:flex;align-items:center;justify-content:space-between;padding:16px 22px;border-bottom:1px solid var(--border)}
+  .modal-hdr h3{font-size:15px;font-weight:600}
+  .modal-x{background:none;border:none;color:var(--fg-muted);cursor:pointer;font-size:17px;transition:all .2s;padding:4px}
+  .modal-x:hover{color:var(--fg);transform:rotate(90deg)}
+  .modal-body{padding:22px}
+
+  /* ── Confetti ── */
+  .confetti-piece{position:fixed;width:8px;height:8px;z-index:10000;pointer-events:none;animation:confettiFall 2.5s ease-out forwards}
+  @keyframes confettiFall{0%{opacity:1;transform:translateY(0) rotate(0deg) scale(1)}100%{opacity:0;transform:translateY(100vh) rotate(720deg) scale(0.3)}}
+
+  /* ── Tooltip ── */
+  .tip{position:fixed;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px 12px;font-family:var(--font-mono);font-size:10px;color:var(--fg-muted);pointer-events:none;z-index:600;box-shadow:0 8px 24px rgba(0,0,0,.5);max-width:320px;word-break:break-all;opacity:0;transition:opacity .15s}
+  .tip.show{opacity:1}
+
+  /* Scrollbar */
+  ::-webkit-scrollbar{width:5px;height:5px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:var(--border-light);border-radius:3px}
+
+  @media(max-width:768px){
+    .mob-toggle{display:block}
+    .sidebar{transform:translateX(-100%)}.sidebar.open{transform:translateX(0)}
+    .main{margin-left:0;padding:16px;padding-top:56px}
+    .bld-layout,.cgrid{grid-template-columns:1fr}
+    .txviz{flex-direction:column}
+    .txviz-mid{flex-direction:row;padding:14px 0}
+    .lc-steps{flex-direction:column}.lc-step:not(:last-child)::after{display:none}
+    .stats{grid-template-columns:1fr 1fr}
+  }
+</style>
+</head>
+<body>
+<canvas id="particles"></canvas>
+<button class="mob-toggle" onclick="document.querySelector('.sidebar').classList.toggle('open')"><i class="fas fa-bars"></i></button>
+<div class="tip" id="tooltip"></div>
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <h1><i class="fas fa-cube"></i> UTXO Tracker</h1>
+      <p>Blockchain Explorer v2.4</p>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="nav-label">Explore</div>
+      <div class="nav-item active ripple" data-p="dashboard"><i class="fas fa-chart-line"></i> Dashboard</div>
+      <div class="nav-item ripple" data-p="utxo"><i class="fas fa-database"></i> UTXO Pool</div>
+      <div class="nav-item ripple" data-p="txs"><i class="fas fa-exchange-alt"></i> Transactions</div>
+      <div class="nav-item ripple" data-p="blocks"><i class="fas fa-cubes"></i> Blocks</div>
+      <div class="nav-label">Tools</div>
+      <div class="nav-item ripple" data-p="builder"><i class="fas fa-hammer"></i> TX Builder</div>
+      <div class="nav-item ripple" data-p="learn"><i class="fas fa-graduation-cap"></i> How UTXO Works</div>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="net-badge"><div class="net-dot"></div><span id="net-label">Simnet — Block #0</span></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <!-- DASHBOARD -->
+    <section class="page active" id="pg-dashboard">
+      <div class="page-hdr"><h2>Dashboard</h2><p>Live overview of the UTXO set and network activity</p></div>
+      <div class="stats" id="stats-grid"></div>
+      <div class="card">
+        <div class="card-hdr">
+          <h3><i class="fas fa-bolt"></i> Live Feed</h3>
+          <span style="font-size:10px;font-family:var(--font-mono);color:var(--accent);display:flex;align-items:center;gap:5px"><span style="width:6px;height:6px;border-radius:50%;background:var(--accent);animation:netPulse 1.5s ease-out infinite"></span> Real-time</span>
+        </div>
+        <div class="card-body" style="padding:0;max-height:420px;overflow-y:auto" id="live-feed"></div>
+      </div>
+    </section>
+
+    <!-- UTXO POOL -->
+    <section class="page" id="pg-utxo">
+      <div class="page-hdr"><h2>UTXO Pool</h2><p>Browse all unspent transaction outputs in the current set</p></div>
+      <div class="fbar">
+        <div class="swrap"><i class="fas fa-search"></i><input class="sinp" id="utxo-q" placeholder="Search by address or tx hash..." oninput="renderUTXO()"></div>
+        <button class="fbtn on" data-f="all" onclick="setUF('all',this)">All</button>
+        <button class="fbtn" data-f="s" onclick="setUF('s',this)">&lt; 0.01 BTC</button>
+        <button class="fbtn" data-f="m" onclick="setUF('m',this)">0.01 — 1 BTC</button>
+        <button class="fbtn" data-f="l" onclick="setUF('l',this)">&gt; 1 BTC</button>
+      </div>
+      <div class="card"><div class="card-body" style="padding:0"><table class="dtable"><thead><tr><th>TX Hash</th><th>Index</th><th>Address</th><th>Amount</th><th>Confs</th><th>Status</th></tr></thead><tbody id="utxo-tb"></tbody></table></div></div>
+    </section>
+
+    <!-- TRANSACTIONS -->
+    <section class="page" id="pg-txs">
+      <div class="page-hdr"><h2>Transactions</h2><p>Explore full input/output breakdown of every transaction</p></div>
+      <div class="fbar"><div class="swrap"><i class="fas fa-search"></i><input class="sinp" id="tx-q" placeholder="Search by tx hash..." oninput="renderAllTx()"></div></div>
+      <div class="card" id="tx-det-card" style="display:none"><div class="card-hdr"><h3><i class="fas fa-project-diagram"></i> Transaction Detail</h3><button class="btn btn-s btn-sm" onclick="document.getElementById('tx-det-card').style.display='none'"><i class="fas fa-times"></i> Close</button></div><div id="tx-det"></div></div>
+      <div class="card"><div class="card-hdr"><h3><i class="fas fa-list"></i> All Transactions</h3></div><div class="card-body" style="padding:0"><table class="dtable"><thead><tr><th>TX Hash</th><th>Block</th><th>In</th><th>Out</th><th>Value</th><th>Fee</th><th>Status</th></tr></thead><tbody id="tx-tb"></tbody></table></div></div>
+    </section>
+
+    <!-- BLOCKS -->
+    <section class="page" id="pg-blocks">
+      <div class="page-hdr"><h2>Blocks</h2><p>Watch new blocks being mined in real-time</p></div>
+      <div class="card"><div class="card-hdr"><h3><i class="fas fa-link"></i> Blockchain</h3><span id="mine-status" style="font-size:10px;font-family:var(--font-mono);color:var(--secondary)"></span></div><div class="blockchain" id="bc-viz"></div></div>
+      <div class="card" id="blk-det" style="display:none"><div class="card-hdr" id="blk-det-hdr"></div><div class="card-body" id="blk-det-body"></div></div>
+    </section>
+
+    <!-- BUILDER -->
+    <section class="page" id="pg-builder">
+      <div class="page-hdr"><h2>Transaction Builder</h2><p>Select UTXOs as inputs, define outputs, and broadcast a simulated transaction</p></div>
+      <div class="card">
+        <div class="card-hdr"><h3><i class="fas fa-hammer"></i> Build Transaction</h3></div>
+        <div class="bld-layout">
+          <div class="bld-panel">
+            <h4><i class="fas fa-sign-in-alt" style="color:var(--secondary)"></i> Inputs — Select UTXOs</h4>
+            <div class="utxo-sel" id="b-utxo"></div>
+            <div class="sbox">
+              <div class="srow"><span class="sl">Selected</span><span class="sv" id="b-in-cnt">0</span></div>
+              <div class="srow"><span class="sl">Total Input</span><span class="sv amt g" id="b-in-tot">0.00000000 BTC</span></div>
+            </div>
+          </div>
+          <div class="bld-panel">
+            <h4><i class="fas fa-sign-out-alt" style="color:var(--accent)"></i> Outputs</h4>
+            <div id="b-outs"></div>
+            <button class="btn btn-s btn-sm ripple" onclick="addOut()"><i class="fas fa-plus"></i> Add Output</button>
+            <div class="sbox">
+              <div class="srow"><span class="sl">Total Output</span><span class="sv amt a" id="b-out-tot">0.00000000 BTC</span></div>
+              <div class="srow"><span class="sl">Fee</span><span class="sv amt r" id="b-fee">0.00000000 BTC</span></div>
+              <div class="srow tot"><span class="sl">Change</span><span class="sv" id="b-chg">0.00000000 BTC</span></div>
+            </div>
+            <button class="btn btn-p ripple" onclick="broadcast()" style="margin-top:12px;width:100%;justify-content:center"><i class="fas fa-broadcast-tower"></i> Broadcast Transaction</button>
+          </div>
+        </div>
+      </div>
+      <div class="card" id="b-result" style="display:none"><div class="card-hdr"><h3><i class="fas fa-check-circle"></i> Result</h3></div><div id="b-result-body"></div></div>
+    </section>
+
+    <!-- LEARN -->
+    <section class="page" id="pg-learn">
+      <div class="page-hdr"><h2>How UTXO Works</h2><p>Understanding the Unspent Transaction Output model</p></div>
+      <div class="card" style="margin-bottom:22px"><div class="card-hdr"><h3><i class="fas fa-route"></i> UTXO Lifecycle</h3></div><div class="lc-steps"><div class="lc-step"><div class="sn">1</div><h4>Create TX</h4><p>A user creates a transaction referencing existing UTXOs as inputs and defining new outputs.</p></div><div class="lc-step"><div class="sn">2</div><h4>Consume Inputs</h4><p>Referenced UTXOs are marked as spent and permanently removed from the UTXO set.</p></div><div class="lc-step"><div class="sn">3</div><h4>Create Outputs</h4><p>New unspent outputs are created, becoming the UTXOs that future transactions can spend.</p></div><div class="lc-step"><div class="sn">4</div><h4>Update Set</h4><p>Nodes update their UTXO set: remove consumed, add created. This is how balance is tracked.</p></div><div class="lc-step"><div class="sn">5</div><h4>Repeat</h4><p>When someone spends these new UTXOs, the cycle repeats — coins flow through a transaction chain.</p></div></div></div>
+      <div class="cgrid">
+        <div class="ccard"><h4><i class="fas fa-not-equal"></i> UTXO vs Account Model</h4><p>Unlike Ethereum's account model with stored balances, the UTXO model tracks individual coins. Your balance is the sum of all UTXOs your keys can unlock.</p><div class="code"><span class="cm">// Account Model (Ethereum)</span><br><span class="k">addr:</span> <span class="v">0xABC...</span> → balance: <span class="v">5.0</span><br><br><span class="cm">// UTXO Model (Bitcoin)</span><br><span class="k">UTXO_1:</span> <span class="v">0xABC...</span> → <span class="v">2.3 BTC</span><br><span class="k">UTXO_2:</span> <span class="v">0xABC...</span> → <span class="v">1.7 BTC</span><br><span class="cm">// Total: 4.0 BTC</span></div></div>
+        <div class="ccard"><h4><i class="fas fa-lock"></i> Script & Signing</h4><p>Each UTXO has a locking script (scriptPubKey). To spend it, you provide an unlocking script with a valid signature satisfying the lock conditions.</p><div class="code"><span class="cm">// Locking Script (output)</span><br><span class="k">OP_DUP OP_HASH160</span><br>&lt;pubKeyHash&gt;<br><span class="k">OP_EQUALVERIFY OP_CHECKSIG</span><br><br><span class="cm">// Unlocking Script (input)</span><br>&lt;signature&gt; &lt;pubKey&gt;</div></div>
+        <div class="ccard"><h4><i class="fas fa-project-diagram"></i> TX Structure</h4><p>A transaction contains version, inputs (each referencing a previous UTXO), outputs (amount + locking script), and locktime.</p><div class="code"><span class="k">version:</span> <span class="v">2</span><br><span class="k">inputs:</span> [<br>  {<span class="k">prev_tx:</span> <span class="v">"a3f2..."</span>, <span class="k">vout:</span> <span class="v">0</span>}<br>]<br><span class="k">outputs:</span> [<br>  {<span class="k">value:</span> <span class="v">150000</span>, <span class="k">scriptPK:</span> <span class="v">"..."</span>}<br>]<br><span class="k">locktime:</span> <span class="v">0</span></div></div>
+        <div class="ccard"><h4><i class="fas fa-exclamation-triangle"></i> Double Spending</h4><p>UTXO model prevents double-spending by design: once consumed, a UTXO is removed. Any subsequent transaction referencing it is rejected by all nodes.</p><div class="code"><span class="cm">// Attempt to double-spend UTXO_1</span><br><span class="k">TX_A:</span> inputs=[<span class="v">UTXO_1</span>] → <span style="color:var(--accent)">VALID</span><br><span class="k">TX_B:</span> inputs=[<span class="v">UTXO_1</span>] → <span style="color:var(--danger)">REJECTED</span><br><span class="cm">// UTXO_1 already gone</span></div></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="modal-bg" id="modal-bg"><div class="modal"><div class="modal-hdr"><h3 id="modal-t"></h3><button class="modal-x" onclick="closeModal()"><i class="fas fa-times"></i></button></div><div class="modal-body" id="modal-b"></div></div></div>
+<div class="toast-c" id="toast-c"></div>
+
+<script>
+// ═══════════════════════════════
+// Utility
+// ═══════════════════════════════
+const RH = l => { let s=''; for(let i=0;i<l;i++) s+='0123456789abcdef'[Math.random()*16|0]; return s; };
+const RA = () => ['1','3','bc1q'][Math.random()*3|0] + RH(33);
+const RB = (a,b) => Math.round((Math.random()*(b-a)+a)*1e8)/1e8;
+const $ = s => document.querySelector(s);
+const $$ = s => document.querySelectorAll(s);
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Ripple effect
+document.addEventListener('click', e => {
+  const el = e.target.closest('.ripple');
+  if (!el) return;
+  const rect = el.getBoundingClientRect();
+  const wave = document.createElement('span');
+  wave.className = 'ripple-wave';
+  const sz = Math.max(rect.width, rect.height);
+  wave.style.width = wave.style.height = sz + 'px';
+  wave.style.left = (e.clientX - rect.left - sz/2) + 'px';
+  wave.style.top = (e.clientY - rect.top - sz/2) + 'px';
+  el.appendChild(wave);
+  setTimeout(() => wave.remove(), 600);
+});
+
+// Tooltip
+const tipEl = $('#tooltip');
+let tipTimeout;
+document.addEventListener('mouseover', e => {
+  const el = e.target.closest('.addr-tag');
+  if (!el) return;
+  clearTimeout(tipTimeout);
+  tipEl.textContent = el.textContent;
+  tipEl.classList.add('show');
+  const moveTip = ev => {
+    tipEl.style.left = (ev.clientX + 12) + 'px';
+    tipEl.style.top = (ev.clientY - 36) + 'px';
+  };
+  moveTip(e);
+  el._moveTip = moveTip;
+  el.addEventListener('mousemove', moveTip);
+});
+document.addEventListener('mouseout', e => {
+  const el = e.target.closest('.addr-tag');
+  if (!el) return;
+  tipTimeout = setTimeout(() => tipEl.classList.remove('show'), 100);
+  if (el._moveTip) { el.removeEventListener('mousemove', el._moveTip); el._moveTip = null; }
+});
+
+// Toast
+function toast(msg, type='inf') {
+  const ic = {ok:'fa-check-circle',err:'fa-exclamation-circle',inf:'fa-info-circle'};
+  const cl = {ok:'var(--accent)',err:'var(--danger)',inf:'var(--secondary)'};
+  const t = document.createElement('div');
+  t.className = `toast ${type}`;
+  t.innerHTML = `<i class="fas ${ic[type]}" style="color:${cl[type]}"></i> ${msg}`;
+  $('#toast-c').appendChild(t);
+  setTimeout(() => t.remove(), 3600);
+}
+
+// Confetti
+function confetti(x, y) {
+  if (reducedMotion) return;
+  const colors = ['#00ff88','#ffb800','#ff4060','#00d4ff','#ff66ff'];
+  for (let i = 0; i < 40; i++) {
+    const p = document.createElement('div');
+    p.className = 'confetti-piece';
+    p.style.left = x + 'px';
+    p.style.top = y + 'px';
+    p.style.background = colors[i % colors.length];
+    p.style.borderRadius = Math.random() > 0.5 ? '50%' : '2px';
+    p.style.width = (Math.random() * 6 + 4) + 'px';
+    p.style.height = (Math.random() * 6 + 4) + 'px';
+    p.style.animationDuration = (Math.random() * 1.5 + 1.5) + 's';
+    p.style.animationDelay = (Math.random() * 0.3) + 's';
+    const angle = Math.random() * Math.PI * 2;
+    const dist = Math.random() * 200 + 80;
+    p.style.setProperty('--dx', Math.cos(angle) * dist + 'px');
+    p.style.animation = `confettiBurst 2s ease-out ${Math.random()*0.2}s forwards`;
+    document.body.appendChild(p);
+    setTimeout(() => p.remove(), 2500);
+  }
+}
+
+// Confetti burst keyframes
+const confettiStyle = document.createElement('style');
+confettiStyle.textContent = `@keyframes confettiBurst{0%{opacity:1;transform:translate(0,0) rotate(0deg) scale(1)}100%{opacity:0;transform:translate(var(--dx),${window.innerHeight}px) rotate(${360+Math.random()*360}deg) scale(0.2)}}`;
+document.head.appendChild(confettiStyle);
+
+// Modal
+function openModal(t, b) { $('#modal-t').textContent = t; $('#modal-b').innerHTML = b; $('#modal-bg').classList.add('open'); }
+function closeModal() { $('#modal-bg').classList.remove('open'); }
+ $('#modal-bg').addEventListener('click', e => { if (e.target === $('#modal-bg')) closeModal(); });
+
+// ═══════════════════════════════
+// Data
+// ═══════════════════════════════
+const addrs = Array.from({length:35}, RA);
+let height = 847291;
+const blocks = [];
+const txs = [];
+
+function makeBlock() {
+  const n = Math.floor(Math.random()*15)+4;
+  const b = { height, hash: RH(64), prev: blocks.length ? blocks[blocks.length-1].hash : RH(64), ts: Date.now(), nTxs: n, nonce: Math.random()*999999999|0, size: Math.floor(Math.random()*1.5e6)+5e5, miner: addrs[Math.random()*addrs.length|0] };
+  for (let t = 0; t < n; t++) {
+    const ni = Math.floor(Math.random()*3)+1, no = Math.floor(Math.random()*3)+1;
+    const ins = [], outs = [];
+    let ti = 0;
+    for (let i = 0; i < ni; i++) { const a = RB(0.001,5); ti += a; ins.push({ph:RH(64),pi:Math.floor(Math.random()*3),addr:addrs[Math.random()*addrs.length|0],amt:a}); }
+    for (let o = 0; o < no; o++) outs.push({i:o,addr:addrs[Math.random()*addrs.length|0],amt:RB(0.0005,ti/no*1.3)});
+    const tx = {hash:RH(64),bh:height,bh2:b.hash,ts:b.ts+t*800,ins,outs,ti,to:0,fee:0,fr:Math.floor(Math.random()*120)+1,conf:true,sz:Math.floor(Math.random()*500)+150,wt:Math.floor(Math.random()*1200)+400};
+    // balance math
+    let os = outs.reduce((s,o)=>s+o.amt,0);
+    outs[no-1].amt = Math.max(ti - 0.00001 - (os - outs[no-1].amt), 0.00001);
+    tx.to = outs.reduce((s,o)=>s+o.amt,0);
+    tx.fee = Math.max(ti - tx.to, 0.000001);
+    txs.push(tx);
+  }
+  blocks.push(b);
+  height++;
+}
+
+// Initial data
+for (let i = 0; i < 8; i++) makeBlock();
+
+// UTXO set
+function computeUTXO() {
+  const set = [];
+  for (let t = 0; t < txs.length; t++) {
+    const tx = txs[t];
+    for (let o = 0; o < tx.outs.length; o++) {
+      let spent = false;
+      for (let t2 = t+1; t2 < txs.length; t2++) {
+        for (const inp of txs[t2].ins) {
+          if (inp.ph === tx.hash && inp.pi === o) { spent = true; break; }
+        }
+        if (spent) break;
+      }
+      if (!spent) set.push({txh:tx.hash,oi:o,addr:tx.outs[o].addr,amt:tx.outs[o].amt,confs:blocks[0].height-tx.bh+1,st:'unspent',ts:tx.ts});
+    }
+  }
+  return set;
+}
+let utxoSet = computeUTXO();
+
+// ═══════════════════════════════
+// Navigation
+// ═══════════════════════════════
+function go(p) {
+  $$('.page').forEach(s => s.classList.remove('active'));
+  $$('.nav-item').forEach(n => n.classList.remove('active'));
+  const pg = $(`#pg-${p}`);
+  if (pg) pg.classList.add('active');
+  const ni = $(`.nav-item[data-p="${p}"]`);
+  if (ni) ni.classList.add('active');
+  $('.sidebar').classList.remove('open');
+}
+ $$('.nav-item').forEach(n => n.addEventListener('click', () => go(n.dataset.p)));
+
+// ═══════════════════════════════
+// Animated Counter
+// ═══════════════════════════════
+function animNum(el, target, dec=0, dur=1000) {
+  const start = parseFloat(el.textContent.replace(/,/g,'')) || 0;
+  const t0 = performance.now();
+  function tick(now) {
+    const p = Math.min((now-t0)/dur, 1);
+    const e = 1-Math.pow(1-p,3);
+    const v = start + (target-start)*e;
+    el.textContent = dec > 0 ? v.toFixed(dec) : Math.floor(v).toLocaleString();
+    if (p < 1) requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+}
+
+// ═══════════════════════════════
+// Dashboard
+// ═══════════════════════════════
+const statDefs = [
+  {id:'s-utxo',ico:'fa-coins',ic:'g',lbl:'UTXO Count',chg:'+2.4%',dir:'up'},
+  {id:'s-sup',ico:'fa-wallet',ic:'a',lbl:'Total Supply (BTC)',chg:'+0.8%',dir:'up'},
+  {id:'s-tx',ico:'fa-exchange-alt',ic:'g',lbl:'Transactions',chg:'+12.1%',dir:'up'},
+  {id:'s-fee',ico:'fa-fire',ic:'r',lbl:'Avg Fee (sat/vB)',chg:'-5.3%',dir:'dn'},
+  {id:'s-blk',ico:'fa-cube',ic:'a',lbl:'Block Height',chg:'+144',dir:'up'},
+  {id:'s-size',ico:'fa-memory',ic:'g',lbl:'UTXO Set (GB)',chg:'-1.2%',dir:'dn'}
+];
+
+function initStats() {
+  const g = $('#stats-grid');
+  g.innerHTML = '';
+  statDefs.forEach((s,i) => {
+    const d = document.createElement('div');
+    d.className = 'stat';
+    d.style.animationDelay = (i*0.08)+'s';
+    d.innerHTML = `<div class="stat-ico ${s.ic}"><i class="fas ${s.ico}"></i></div><div class="stat-val" id="${s.id}">0</div><div class="stat-lbl">${s.lbl}</div><div class="stat-chg ${s.dir}">${s.dir==='up'?'<i class="fas fa-arrow-up"></i>':'<i class="fas fa-arrow-down"></i>'} ${s.chg}</div>`;
+    g.appendChild(d);
+  });
+  updateStats();
+}
+
+function updateStats() {
+  animNum($('#s-utxo'), utxoSet.length);
+  animNum($('#s-sup'), 19567843);
+  animNum($('#s-tx'), txs.length);
+  animNum($('#s-fee'), Math.floor(Math.random()*60)+20);
+  animNum($('#s-blk'), blocks[0].height);
+  animNum($('#s-size'), 4.82, 2);
+  $('#net-label').textContent = `Simnet — Block #${blocks[0].height.toLocaleString()}`;
+}
+
+// Live Feed
+let feedItems = [];
+function addFeedItem(tx, type) {
+  const item = {tx, type, time: Date.now()};
+  feedItems.unshift(item);
+  if (feedItems.length > 30) feedItems.pop();
+  renderFeed();
+}
+
+function renderFeed() {
+  const el = $('#live-feed');
+  el.innerHTML = '';
+  feedItems.forEach((item, i) => {
+    const tx = item.tx;
+    const isNew = Date.now() - item.time < 2000;
+    const d = document.createElement('div');
+    d.style.cssText = `display:flex;align-items:center;gap:12px;padding:10px 18px;border-bottom:1px solid var(--border);cursor:pointer;transition:all .2s;animation:rowIn .3s ease ${i*0.04}s forwards;opacity:0;${isNew?'background:var(--accent-dim)':''}`;
+    d.onmouseenter = () => d.style.background = 'var(--accent-dim)';
+    d.onmouseleave = () => d.style.background = isNew ? 'var(--accent-dim)' : '';
+    d.onclick = () => showTxDet(tx);
+    d.innerHTML = `
+      <div style="width:32px;height:32px;border-radius:50%;background:${item.type==='new'?'var(--accent-dim)':'var(--secondary-dim)'};display:flex;align-items:center;justify-content:center;flex-shrink:0"><i class="fas ${item.type==='new'?'fa-plus':'fa-cube'}" style="font-size:11px;color:${item.type==='new'?'var(--accent)':'var(--secondary)'}"></i></div>
+      <div style="flex:1;min-width:0">
+        <div class="tx-hash" style="font-size:11px">${tx.hash.slice(0,20)}...</div>
+        <div style="font-size:10px;color:var(--fg-dim);font-family:var(--font-mono);margin-top:2px">${tx.ins.length} in → ${tx.outs.length} out</div>
+      </div>
+      <div style="text-align:right;flex-shrink:0">
+        <div class="amt g" style="font-size:12px">${tx.to.toFixed(6)}</div>
+        <div class="amt r" style="font-size:10px">fee ${tx.fee.toFixed(6)}</div>
+      </div>
+      ${isNew?'<div style="width:6px;height:6px;border-radius:50%;background:var(--accent);animation:netPulse 1s ease-out infinite;flex-shrink:0"></div>':''}
+    `;
+    el.appendChild(d);
+  });
+}
+
+// ═══════════════════════════════
+// UTXO Pool
+// ═══════════════════════════════
+let uFilter = 'all';
+function setUF(f, btn) {
+  uFilter = f;
+  $$('[data-f]').forEach(b => b.classList.remove('on'));
+  btn.classList.add('on');
+  renderUTXO();
+}
+
+function renderUTXO() {
+  const q = $('#utxo-q').value.toLowerCase();
+  let list = utxoSet.filter(u => u.st === 'unspent');
+  if (q) list = list.filter(u => u.txh.toLowerCase().includes(q) || u.addr.toLowerCase().includes(q));
+  if (uFilter === 's') list = list.filter(u => u.amt < 0.01);
+  else if (uFilter === 'm') list = list.filter(u => u.amt >= 0.01 && u.amt <= 1);
+  else if (uFilter === 'l') list = list.filter(u => u.amt > 1);
+
+  const tb = $('#utxo-tb');
+  tb.innerHTML = '';
+  if (!list.length) { tb.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:36px;color:var(--fg-dim)">No UTXOs match your criteria</td></tr>'; return; }
+  list.slice(0,50).forEach((u,i) => {
+    const tr = document.createElement('tr');
+    tr.style.animationDelay = (i*0.03)+'s';
+    tr.onclick = () => openModal('UTXO Detail', `<div style="display:grid;gap:12px"><div class="srow"><span class="sl">TX Hash</span><span class="tx-hash" style="font-size:10px">${u.txh}</span></div><div class="srow"><span class="sl">Output Index</span><span class="sv">${u.oi}</span></div><div class="srow"><span class="sl">Address</span><span class="addr-tag">${u.addr}</span></div><div class="srow"><span class="sl">Amount</span><span class="amt g" style="font-size:15px">${u.amt.toFixed(8)} BTC</span></div><div class="srow"><span class="sl">Confirmations</span><span class="sv">${u.confs}</span></div><div class="srow"><span class="sl">Status</span><span class="badge u">Unspent</span></div><div class="srow"><span class="sl">Created</span><span class="sv" style="color:var(--fg-muted)">${new Date(u.ts).toLocaleString()}</span></div></div>`);
+    tr.innerHTML = `<td><span class="tx-hash">${u.txh.slice(0,16)}...</span></td><td style="font-family:var(--font-mono);font-size:11px;color:var(--fg-muted)">${u.oi}</td><td><span class="addr-tag">${u.addr}</span></td><td><span class="amt g">${u.amt.toFixed(8)}</span></td><td style="font-family:var(--font-mono);font-size:11px;color:var(--fg-muted)">${u.confs}</td><td><span class="badge u">Unspent</span></td>`;
+    tb.appendChild(tr);
+  });
+}
+
+// ═══════════════════════════════
+// Transactions
+// ═══════════════════════════════
+function renderAllTx() {
+  const q = $('#tx-q').value.toLowerCase();
+  let list = txs;
+  if (q) list = list.filter(t => t.hash.toLowerCase().includes(q));
+  const tb = $('#tx-tb');
+  tb.innerHTML = '';
+  list.slice(0,60).forEach((tx,i) => {
+    const tr = document.createElement('tr');
+    tr.style.animationDelay = (i*0.025)+'s';
+    tr.onclick = () => showTxDet(tx);
+    tr.innerHTML = `<td><span class="tx-hash">${tx.hash.slice(0,16)}...</span></td><td style="font-family:var(--font-mono);font-size:11px;color:var(--fg-muted)">${tx.bh}</td><td style="font-family:var(--font-mono);font-size:11px;color:var(--fg-muted)">${tx.ins.length}</td><td style="font-family:var(--font-mono);font-size:11px;color:var(--fg-muted)">${tx.outs.length}</td><td><span class="amt g">${tx.to.toFixed(8)}</span></td><td><span class="amt r">${tx.fee.toFixed(8)}</span></td><td><span class="badge c">Confirmed</span></td>`;
+    tb.appendChild(tr);
+  });
+}
+
+function showTxDet(tx) {
+  go('txs');
+  const card = $('#tx-det-card');
+  card.style.display = 'block';
+  // Build coin flow particles
+  const particles = reducedMotion ? '' : Array.from({length:6}, (_,i) => `<div class="coin-particle" style="animation-delay:${i*0.25}s"></div>`).join('');
+  $('#tx-det').innerHTML = `
+    <div style="padding:0 18px 16px">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:12px">
+        <div class="srow"><span class="sl">TX Hash</span><span class="tx-hash" style="font-size:9px;word-break:break-all">${tx.hash}</span></div>
+        <div class="srow"><span class="sl">Block</span><span class="sv">${tx.bh}</span></div>
+        <div class="srow"><span class="sl">Size</span><span class="sv">${tx.sz} bytes</span></div>
+        <div class="srow"><span class="sl">Fee Rate</span><span class="sv">${tx.fr} sat/vB</span></div>
+        <div class="srow"><span class="sl">Fee</span><span class="amt r">${tx.fee.toFixed(8)} BTC</span></div>
+        <div class="srow"><span class="sl">Weight</span><span class="sv">${tx.wt} WU</span></div>
+      </div>
+    </div>
+    <div class="txviz" style="position:relative">
+      <div class="coin-flow">${particles}</div>
+      <div class="txviz-side">
+        <h4><i class="fas fa-sign-in-alt"></i> Inputs (${tx.ins.length})</h4>
+        ${tx.ins.map(inp => `<div class="txviz-item"><div class="vaddr"><span class="addr-tag">${inp.addr}</span></div><div class="vamt amt a">${inp.amt.toFixed(8)} BTC</div><div class="vlbl">from ${inp.ph.slice(0,14)}... [${inp.pi}]</div></div>`).join('')}
+      </div>
+      <div class="txviz-mid"><div class="arr"></div><div class="tx-ico"><i class="fas fa-exchange-alt"></i></div><div class="fee-lbl">Fee: ${tx.fee.toFixed(8)}</div><div class="arr r"></div></div>
+      <div class="txviz-side">
+        <h4><i class="fas fa-sign-out-alt"></i> Outputs (${tx.outs.length})</h4>
+        ${tx.outs.map(o => `<div class="txviz-item out"><div class="vaddr"><span class="addr-tag">${o.addr}</span></div><div class="vamt amt g">${o.amt.toFixed(8)} BTC</div><div class="vlbl">Output #${o.i}</div></div>`).join('')}
+      </div>
+    </div>
+  `;
+  card.scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+// ═══════════════════════════════
+// Blocks
+// ═══════════════════════════════
+function renderBlocks() {
+  const el = $('#bc-viz');
+  el.innerHTML = '';
+  blocks.forEach((b,i) => {
+    const d = document.createElement('div');
+    d.className = 'blk';
+    d.onclick = () => showBlkDet(b, d);
+    d.innerHTML = `<div class="bnum">#${b.height.toLocaleString()}</div><div class="btxs">${b.nTxs} txs</div><div class="btime">${fmtTime(b.ts)}</div>`;
+    el.appendChild(d);
+    if (i < blocks.length - 1) {
+      const c = document.createElement('div');
+      c.className = 'blk-conn';
+      el.appendChild(c);
+    }
+  });
+  // Scroll to right (newest)
+  setTimeout(() => el.scrollLeft = el.scrollWidth, 100);
+}
+
+function showBlkDet(b, el) {
+  $$('.blk').forEach(x => x.classList.remove('on'));
+  el.classList.add('on');
+  const card = $('#blk-det');
+  card.style.display = 'block';
+  $('#blk-det-hdr').innerHTML = `<h3><i class="fas fa-cube" style="color:var(--accent);font-size:12px"></i> Block #${b.height.toLocaleString()}</h3>`;
+  const bt = txs.filter(t => t.bh === b.height);
+  $('#blk-det-body').innerHTML = `
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:18px;font-size:12px">
+      <div class="srow"><span class="sl">Hash</span><span class="tx-hash" style="font-size:8px;word-break:break-all">${b.hash}</span></div>
+      <div class="srow"><span class="sl">Prev Hash</span><span class="tx-hash" style="font-size:8px;word-break:break-all">${b.prev.slice(0,32)}...</span></div>
+      <div class="srow"><span class="sl">Nonce</span><span class="sv">${b.nonce}</span></div>
+      <div class="srow"><span class="sl">Size</span><span class="sv">${(b.size/1e6).toFixed(2)} MB</span></div>
+      <div class="srow"><span class="sl">Transactions</span><span class="sv">${b.nTxs}</span></div>
+      <div class="srow"><span class="sl">Miner</span><span class="addr-tag">${b.miner}</span></div>
+    </div>
+    <table class="dtable"><thead><tr><th>TX Hash</th><th>In</th><th>Out</th><th>Value</th><th>Fee</th></tr></thead><tbody>
+    ${bt.map((tx,i) => `<tr style="animation-delay:${i*0.04}s" onclick="showTxDet(txs.find(t=>t.hash==='${tx.hash}'))"><td><span class="tx-hash">${tx.hash.slice(0,16)}...</span></td><td style="font-family:var(--font-mono);font-size:11px;color:var(--fg-muted)">${tx.ins.length}</td><td style="font-family:var(--font-mono);font-size:11px;color:var(--fg-muted)">${tx.outs.length}</td><td><span class="amt g">${tx.to.toFixed(8)}</span></td><td><span class="amt r">${tx.fee.toFixed(8)}</span></td></tr>`).join('')}
+    </tbody></table>
+  `;
+  card.scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+// ═══════════════════════════════
+// Builder
+// ═══════════════════════════════
+let picked = new Set();
+let outEntries = [];
+
+function initBuilder() {
+  const list = $('#b-utxo');
+  list.innerHTML = '';
+  picked.clear();
+  utxoSet.slice(0,15).forEach((u,i) => {
+    const d = document.createElement('div');
+    d.className = 'utxo-si';
+    d.dataset.idx = i;
+    d.innerHTML = `<div class="si-left"><div class="si-chk"></div><div><div class="si-addr">${u.addr.slice(0,22)}...</div><div style="font-size:9px;color:var(--fg-dim);font-family:var(--font-mono);margin-top:1px">${u.txh.slice(0,14)}...:${u.oi}</div></div></div><div class="si-amt">${u.amt.toFixed(8)}</div>`;
+    d.onclick = () => togglePick(i, d);
+    list.appendChild(d);
+  });
+  outEntries = [];
+  $('#b-outs').innerHTML = '';
+  addOut();
+  updateBSummary();
+}
+
+function togglePick(i, el) {
+  if (picked.has(i)) { picked.delete(i); el.classList.remove('picked'); el.querySelector('.si-chk').innerHTML = ''; }
+  else { picked.add(i); el.classList.add('picked'); el.querySelector('.si-chk').innerHTML = '<i class="fas fa-check"></i>'; }
+  updateBSummary();
+}
+
+function addOut() {
+  const idx = outEntries.length;
+  outEntries.push({addr:'',amt:0});
+  const d = document.createElement('div');
+  d.className = 'out-entry';
+  d.id = `oe-${idx}`;
+  d.innerHTML = `<button class="rm-out" onclick="rmOut(${idx})"><i class="fas fa-times"></i></button><input class="bld-inp" placeholder="Recipient address" id="oa-${idx}" oninput="updateBSummary()"><input class="bld-inp" placeholder="Amount (BTC)" type="number" step="0.00000001" min="0" id="om-${idx}" oninput="updateBSummary()">`;
+  $('#b-outs').appendChild(d);
+}
+
+function rmOut(i) {
+  const el = $(`#oe-${i}`);
+  if (el) { el.style.animation = 'none'; el.style.transition = 'all .2s'; el.style.opacity = '0'; el.style.transform = 'translateX(20px)'; setTimeout(() => el.remove(), 200); }
+  outEntries[i] = null;
+  updateBSummary();
+}
+
+function updateBSummary() {
+  let inT = 0;
+  picked.forEach(i => inT += utxoSet[i].amt);
+  $('#b-in-cnt').textContent = picked.size;
+  $('#b-in-tot').textContent = inT.toFixed(8) + ' BTC';
+
+  let outT = 0;
+  outEntries.forEach((o,i) => {
+    if (!o) return;
+    const ae = $(`#oa-${i}`), me = $(`#om-${i}`);
+    if (me && parseFloat(me.value) > 0) { o.amt = parseFloat(me.value); outT += o.amt; }
+    if (ae) o.addr = ae.value;
+  });
+
+  $('#b-out-tot').textContent = outT.toFixed(8) + ' BTC';
+  const fee = Math.max(inT - outT, 0);
+  const chg = Math.max(fee - 0.00001, 0);
+  $('#b-fee').textContent = fee.toFixed(8) + ' BTC';
+  const chgEl = $('#b-chg');
+  chgEl.textContent = chg.toFixed(8) + ' BTC';
+  chgEl.style.color = chg > 0 ? 'var(--accent)' : 'var(--danger)';
+
+  // Flash effect on change
+  if (!reducedMotion) {
+    chgEl.style.textShadow = '0 0 8px rgba(0,255,136,.4)';
+    setTimeout(() => chgEl.style.textShadow = 'none', 300);
+  }
+}
+
+function broadcast() {
+  if (!picked.size) { toast('Select at least one UTXO as input', 'err'); return; }
+  let outT = 0, valid = 0;
+  outEntries.forEach((o,i) => {
+    if (!o) return;
+    const ae = $(`#oa-${i}`), me = $(`#om-${i}`);
+    if (me && parseFloat(me.value) > 0 && ae && ae.value.trim().length > 5) { outT += parseFloat(me.value); valid++; }
+  });
+  if (!valid) { toast('Add at least one valid output', 'err'); return; }
+
+  let inT = 0;
+  const sels = [];
+  picked.forEach(i => { inT += utxoSet[i].amt; sels.push(utxoSet[i]); });
+  if (outT > inT) { toast('Insufficient funds — output exceeds input', 'err'); return; }
+
+  const nh = RH(64);
+  const fee = inT - outT;
+  const chg = Math.max(fee - 0.00001, 0);
+
+  // Add to real data
+  const newTx = {hash:nh,bh:blocks[0].height,bh2:blocks[0].hash,ts:Date.now(),ins:sels.map(u=>({ph:u.txh,pi:u.oi,addr:u.addr,amt:u.amt})),outs:outEntries.filter(o=>o&&o.amt>0).map(o=>({i:0,addr:o.addr,amt:o.amt})),ti:inT,to:outT,fee,fr:Math.floor(Math.random()*80)+10,conf:false,sz:Math.floor(Math.random()*300)+150,wt:Math.floor(Math.random()*800)+400};
+  if (chg > 0.000001) newTx.outs.push({i:newTx.outs.length,addr:sels[0].addr,amt:chg});
+  txs.unshift(newTx);
+  addFeedItem(newTx, 'new');
+
+  const rc = $('#b-result');
+  rc.style.display = 'block';
+  const particles = reducedMotion ? '' : Array.from({length:8}, (_,i) => `<div class="coin-particle" style="animation-delay:${i*0.2}s"></div>`).join('');
+  $('#b-result-body').innerHTML = `
+    <div style="padding:22px;text-align:center">
+      <div style="width:60px;height:60px;border-radius:50%;background:var(--accent-dim);border:2px solid var(--accent);display:inline-flex;align-items:center;justify-content:center;color:var(--accent);font-size:24px;margin-bottom:14px;animation:icoPulse 1s ease-in-out infinite"><i class="fas fa-check"></i></div>
+      <h3 style="font-size:17px;font-weight:700;margin-bottom:4px">Transaction Broadcast</h3>
+      <p style="color:var(--fg-muted);font-size:12px">Added to mempool — awaiting confirmation</p>
+    </div>
+    <div class="txviz" style="position:relative">
+      <div class="coin-flow">${particles}</div>
+      <div class="txviz-side"><h4><i class="fas fa-sign-in-alt"></i> Inputs (${sels.length})</h4>${sels.map(u => `<div class="txviz-item"><div class="vaddr"><span class="addr-tag">${u.addr}</span></div><div class="vamt amt a">${u.amt.toFixed(8)}</div><div class="vlbl">UTXO consumed</div></div>`).join('')}</div>
+      <div class="txviz-mid"><div class="arr"></div><div class="tx-ico"><i class="fas fa-exchange-alt"></i></div><div class="fee-lbl">Fee: ${fee.toFixed(8)}</div><div class="arr r"></div></div>
+      <div class="txviz-side"><h4><i class="fas fa-sign-out-alt"></i> Outputs</h4>${outEntries.filter(o=>o&&o.amt>0).map(o => `<div class="txviz-item out"><div class="vaddr"><span class="addr-tag">${o.addr||'?'}</span></div><div class="vamt amt g">${o.amt.toFixed(8)}</div><div class="vlbl">Recipient</div></div>`).join('')}${chg>0.000001?`<div class="txviz-item out" style="border-color:var(--secondary);opacity:.65"><div class="vaddr"><span class="addr-tag">${sels[0].addr}</span></div><div class="vamt amt a">${chg.toFixed(8)}</div><div class="vlbl">Change</div></div>`:''}</div>
+    </div>
+    <div style="padding:0 22px 22px">
+      <div style="background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius-sm);padding:12px;margin-top:18px"><div style="font-size:9px;text-transform:uppercase;letter-spacing:1.5px;color:var(--fg-dim);font-family:var(--font-mono);margin-bottom:6px">Transaction Hash</div><div class="tx-hash" style="font-size:11px;word-break:break-all">${nh}</div></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:12px;font-size:12px"><div class="srow"><span class="sl">Input</span><span class="amt a">${inT.toFixed(8)}</span></div><div class="srow"><span class="sl">Output</span><span class="amt g">${outT.toFixed(8)}</span></div><div class="srow"><span class="sl">Fee</span><span class="amt r">${fee.toFixed(8)}</span></div></div>
+    </div>
+  `;
+
+  rc.scrollIntoView({behavior:'smooth',block:'start'});
+
+  // Confetti burst from the button
+  const btn = document.querySelector('.btn-p');
+  const rect = btn.getBoundingClientRect();
+  confetti(rect.left + rect.width/2, rect.top);
+
+  toast('Transaction broadcast to mempool successfully', 'ok');
+  updateStats();
+}
+
+// ═══════════════════════════════
+// Live Mining Simulation
+// ═══════════════════════════════
+let miningInterval;
+function startMining() {
+  const mineInterval = 8000 + Math.random() * 7000;
+  $('#mine-status').innerHTML = '<i class="fas fa-hard-hat" style="animation:spin 2s linear infinite;display:inline-block"></i> Mining next block...';
+  miningInterval = setTimeout(() => {
+    // Show mining animation
+    const viz = $('#bc-viz');
+    const placeholder = document.createElement('div');
+    placeholder.className = 'blk mining';
+    placeholder.id = 'mining-ph';
+    placeholder.innerHTML = `<div class="bnum" style="opacity:.5">...</div><div class="btxs" style="opacity:.5">mining</div>`;
+    viz.appendChild(placeholder);
+    const conn = document.createElement('div');
+    conn.className = 'blk-conn';
+    conn.id = 'mining-conn';
+    viz.appendChild(conn);
+    viz.scrollLeft = viz.scrollWidth;
+
+    // Complete mining after short delay
+    setTimeout(() => {
+      makeBlock();
+      utxoSet = computeUTXO();
+      const ph = $('#mining-ph');
+      const mc = $('#mining-conn');
+      if (ph) ph.remove();
+      if (mc) mc.remove();
+
+      // Add new block element
+      const d = document.createElement('div');
+      d.className = 'blk new-block';
+      d.onclick = function() { showBlkDet(blocks[0], d); };
+      d.innerHTML = `<div class="bnum">#${blocks[0].height.toLocaleString()}</div><div class="btxs">${blocks[0].nTxs} txs</div><div class="btime">just now</div>`;
+      viz.appendChild(d);
+      viz.scrollLeft = viz.scrollWidth;
+
+      // Add connector before it (between previous last and new)
+      const conns = viz.querySelectorAll('.blk-conn');
+      // Already have correct number since we removed placeholder conn
+
+      // Update feed with block txs
+      const newTxs = txs.slice(-blocks[0].nTxs);
+      newTxs.forEach(tx => addFeedItem(tx, 'block'));
+
+      // Update stats
+      updateStats();
+      renderUTXO();
+      renderAllTx();
+      initBuilder();
+
+      $('#mine-status').innerHTML = `<i class="fas fa-check" style="color:var(--accent)"></i> Block #${blocks[0].height} mined`;
+      toast(`Block #${blocks[0].height.toLocaleString()} mined with ${blocks[0].nTxs} transactions`, 'ok');
+
+      // Start next mining
+      setTimeout(startMining, 2000);
+    }, 1500);
+  }, mineInterval);
+}
+
+// ═══════════════════════════════
+// Particles Background
+// ═══════════════════════════════
+function initParticles() {
+  if (reducedMotion) return;
+  const c = $('#particles'), ctx = c.getContext('2d');
+  function resize() { c.width = innerWidth; c.height = innerHeight; }
+  resize();
+  addEventListener('resize', resize);
+  const pts = Array.from({length:45}, () => ({
+    x: Math.random()*c.width, y: Math.random()*c.height,
+    vx: (Math.random()-.5)*.25, vy: (Math.random()-.5)*.25,
+    r: Math.random()*1.2+.5, a: Math.random()*.25+.08
+  }));
+  let mouse = {x:-1000,y:-1000};
+  document.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+  function draw() {
+    ctx.clearRect(0,0,c.width,c.height);
+    pts.forEach(p => {
+      // Mouse repel
+      const dx = p.x-mouse.x, dy = p.y-mouse.y;
+      const dist = Math.sqrt(dx*dx+dy*dy);
+      if (dist < 120) { p.x += dx/dist*0.8; p.y += dy/dist*0.8; }
+      p.x += p.vx; p.y += p.vy;
+      if (p.x<0) p.x=c.width; if (p.x>c.width) p.x=0;
+      if (p.y<0) p.y=c.height; if (p.y>c.height) p.y=0;
+      ctx.beginPath();
+      ctx.arc(p.x,p.y,Math.max(.5,p.r),0,Math.PI*2);
+      ctx.fillStyle = `rgba(0,255,136,${p.a})`;
+      ctx.fill();
+    });
+    for (let i=0;i<pts.length;i++) for (let j=i+1;j<pts.length;j++) {
+      const dx=pts[i].x-pts[j].x, dy=pts[i].y-pts[j].y;
+      const d=Math.sqrt(dx*dx+dy*dy);
+      if (d<140) { ctx.beginPath(); ctx.moveTo(pts[i].x,pts[i].y); ctx.lineTo(pts[j].x,pts[j].y); ctx.strokeStyle=`rgba(0,255,136,${.05*(1-d/140)})`; ctx.lineWidth=.5; ctx.stroke(); }
+    }
+    requestAnimationFrame(draw);
+  }
+  draw();
+}
+
+// ═══════════════════════════════
+// Helpers
+// ═══════════════════════════════
+function fmtTime(ts) {
+  const d = Date.now()-ts, m=d/60000|0;
+  if (m<1) return 'just now';
+  if (m<60) return m+'m ago';
+  return (m/60|0)+'h ago';
+}
+
+// ═══════════════════════════════
+// Init
+// ═══════════════════════════════
+document.addEventListener('DOMContentLoaded', () => {
+  initParticles();
+  initStats();
+  // Populate initial feed
+  txs.slice(-15).reverse().forEach(tx => addFeedItem(tx, 'block'));
+  renderUTXO();
+  renderAllTx();
+  renderBlocks();
+  initBuilder();
+  startMining();
+});
+</script>
+</body>
+</html>
